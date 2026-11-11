@@ -33,6 +33,7 @@ An evidence notebook is usually fed by the scripts of a neutral method. Do not c
 An evidence notebook is read by people who never unfold a code cell, so it must make sense with the code hidden:
 
 - **Fold the code.** Set `metadata["jupyter"] = {"source_hidden": True}` and the tag `hide-input` on every code cell except the configuration cell, which stays open so the reader can see and change the settings.
+- **Every table's columns are explained** (see "Explain the columns"), categorical values included.
 - **Every output says what it is.** No bare `(14899, 7)` or unlabeled table: print one sentence first (`print(f"{len(edges):,} edges read from {EDGES_CSV}; the first five:")`), give figures a title, and let tables follow a markdown cell that names them.
 - **A passing check says so.** An assertion that passes shows nothing, so print one line after it (`check passed: ...`); with the code folded this is the only sign that the check ran. Failing stays loud (`assert`).
 - **No library noise** in the outputs (warnings, progress bars); fix the cause or suppress it at the source.
@@ -150,6 +151,49 @@ code and why** – in prose, concise, in the language the user is working in.
   map/transform → preview → apply → verify.
 - The first markdown cell states the goal and the sources (paths, systems – not contents).
 - The only exception is the **interpretation cells of the interpreted copy** (see "After the run: the interpreted copy"): they assess one run and therefore name its numbers. They never go into the original notebook.
+
+## Explain the columns: every pandas column used, with its values
+
+Every DataFrame column the notebook reads, creates or relies on is explained where the DataFrame
+first appears (after loading, and again after each step that creates new columns). A reader must
+never have to guess what a column means.
+
+- **One markdown cell per DataFrame** (right before or after the code cell that creates it) with a
+  **bullet list for quick scanning, not a table**: one bullet per column, the column name in
+  code font first, then a short phrase with meaning, unit or type, and where it comes from
+  (source field, or the rule it is derived by). Keep each bullet to one line where possible.
+  **The bullets follow the column order of the DataFrame** (`df.columns`), left to right, so the
+  list can be read next to the displayed table. Only the columns shown are listed; if a step
+  reorders columns, update the list's order too.
+- **Categorical columns list their values** as nested bullets, one per value: every allowed value
+  (status, type, kind, flag, label, bucket, enum, boolean) with what it means, including the
+  special values (`unknown`, `none`, empty, `other`) and how they arise.
+
+  ```
+  **`changes`** – one row per file and commit
+  - `path` – file path relative to the repository root (text, from `git log --name-only`)
+  - `added` – lines added in this commit (int, from `git log --numstat`)
+  - `kind` – category of the change, derived from the git status letter
+    - `added` – file is new in this commit
+    - `modified` – content changed
+    - `deleted` – file was removed
+    - `other` – any other status (rename, copy, type change)
+  ```
+  Define the set from the source's documentation, a mapping in the configuration cell or the
+  classification rule, never from counting the current data.
+- **Rules, not data.** This is schema documentation and stays valid when the data changes: no
+  counts, shares or "currently the values are ...". If the set of values is open (free text, ids,
+  paths), say so and describe the format instead of listing values.
+- **Only columns that are used.** Columns that are loaded but never used are dropped after
+  loading (visible step) or marked as unused in the table.
+- **Keep it in sync.** When a step adds, renames or drops columns or changes the value set of a
+  categorical column, update the explanation at that point.
+- **Check it with an assertion where it is cheap:** for a categorical column, assert that the
+  values found are a subset of the documented set (`assert set(x["kind"]) <= KINDS, ...`), so an
+  unexplained value fails loudly instead of slipping through. Keep the documented set in the
+  configuration cell if the code needs it.
+- In an evidence notebook with the code folded, these markdown cells are what tells the reader
+  what the displayed tables contain, so they are required there too.
 
 ## Code style: procedural, elegant, standard tools
 
@@ -359,6 +403,7 @@ may be added to `.gitignore`; suggest it to the user, don't decide silently. The
 
 - Don't let a failing check pass silently: no `try/except` around asserts, no `print("warning")` instead of an assert.
 - Don't hardcode result numbers or data contents in markdown cells.
+- Don't use a DataFrame column without explaining it, and don't leave a categorical column without its list of values and their meaning (see "Explain the columns").
 - Don't scatter settings (paths, extensions, exclusions, URLs, thresholds) across cells; they all
   belong in the first code cell.
 - Don't overwrite raw data or silently write intermediate states to disk or to external systems.
