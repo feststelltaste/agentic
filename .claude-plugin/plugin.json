@@ -1,0 +1,11 @@
+{
+  "name": "agentic",
+  "version": "0.1.0",
+  "description": "Skills for Agentic Software Modernization: understand first, then change safely.",
+  "author": {
+    "name": "Markus Harrer",
+    "url": "https://github.com/feststelltaste"
+  },
+  "repository": "https://github.com/feststelltaste/agentic",
+  "keywords": ["modernization", "legacy", "refactoring", "skills"]
+}

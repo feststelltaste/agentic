@@ -1,0 +1,22 @@
+{
+  "name": "feststelltaste",
+  "owner": {
+    "name": "Markus Harrer",
+    "url": "https://github.com/feststelltaste"
+  },
+  "description": "Skills for Agentic Software Modernization: understand first, then change safely.",
+  "plugins": [
+    {
+      "name": "agentic",
+      "source": "./",
+      "description": "Skills for understanding and incrementally improving existing software: docs and git trust audits, hidden dependencies, code fitness, Mikado refactorings, symbolic renaming, repo archaeology and more.",
+      "category": "engineering",
+      "keywords": [
+        "modernization",
+        "legacy",
+        "refactoring",
+        "skills"
+      ]
+    }
+  ]
+}
