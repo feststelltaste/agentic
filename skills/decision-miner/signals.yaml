@@ -1,0 +1,183 @@
+# Signal rules for decision-miner.
+#
+# This file is a DECISION, not a measurement. It says which changes in a diff count as a lead for an
+# architecture decision, and how much each lead weighs when candidates are ranked for the model.
+#
+# Provenance of every number and rule:
+#   [own]   our decision; a starting value, not validated against any study
+#   [proxy] a stand-in: the rule sees a trace of a decision, not the decision itself
+#            (a jump in @Service count is a lead for "a service layer came in", not proof)
+#
+# Path and content patterns are Python regular expressions. Paths are matched with re.search against
+# the repository-relative path, so they work for projects that live in a subfolder too.
+#
+# Catalogue: Java and Spring are filled in. Other ecosystems are prepared in references/signal-catalogue.md
+# and can be added here as more rules of the same four kinds.
+
+categories:                     # the lanes of the timeline; the model picks one per decision
+  technology: "Frameworks, libraries, UI and template technology"
+  structure:  "Packages, modules, layers, patterns"
+  data:       "Persistence, schema, data access, databases"
+  quality:    "Behaviour and quality: caching, transactions, validation, async, security, tests"
+  operations: "Runtime and deployment: containers, CI, Kubernetes, native image"
+  build:      "Build tool, packaging, build plugins"
+
+scope:
+  # Generated, vendored or copied files. Their changes are not signals.            [own]
+  exclude:
+    - '(^|/)(target|build|out|node_modules|bower_components|\.gradle|\.idea|\.mvn/wrapper/maven-wrapper\.jar)/'
+    - '\.min\.(js|css)$'
+    - '(^|/)static/resources/css/petclinic\.css$'   # generated from SCSS in the PetClinic; harmless elsewhere
+    - '(^|/)webjars/'
+    - '(^|/)(vendors?|third[-_]?party|bower_components)/'   # copied libraries, e.g. a whole Bootstrap source tree
+    - '\.(png|jpg|jpeg|gif|ico|svg|woff2?|ttf|eot|jar|zip)$'
+  max_line_length: 400          # [own] diff lines longer than this are ignored (minified or generated)
+
+# 1. Files: presence of a kind of file. A signal fires when the number of matching files goes
+#    from 0 to more (introduced) or from more to 0 (removed). With a named group (?P<key>...) every
+#    key value is tracked on its own, e.g. one database vendor folder or one Java package.
+files:
+  maven_build:      {path: '(^|/)pom\.xml$', category: build, weight: 4, label: "Maven build"}                  # [own]
+  gradle_build:     {path: '(^|/)build\.gradle(\.kts)?$', category: build, weight: 4, label: "Gradle build"}     # [own]
+  ant_build:        {path: '(^|/)build\.xml$', category: build, weight: 4, label: "Ant build"}                   # [own]
+  maven_wrapper:    {path: '(^|/)mvnw$', category: build, weight: 1, label: "Maven wrapper"}                     # [own]
+  gradle_wrapper:   {path: '(^|/)gradlew$', category: build, weight: 1, label: "Gradle wrapper"}                 # [own]
+  npm_frontend:     {path: '(^|/)(package\.json|bower\.json)$', category: build, weight: 2, label: "JavaScript package manager for the frontend"}  # [own]
+  jsp_views:        {path: '\.jspx?$', category: technology, weight: 5, label: "JSP views"}                       # [own]
+  tag_files:        {path: '\.tag$', category: technology, weight: 1, label: "JSP tag files"}                    # [own]
+  thymeleaf_views:  {path: '(^|/)templates/.*\.html$', category: technology, weight: 5, label: "Thymeleaf (server-side) templates"}  # [own][proxy] templates/*.html
+  scss_styles:      {path: '\.scss$', category: technology, weight: 2, label: "SCSS styles"}                     # [own]
+  less_styles:      {path: '\.less$', category: technology, weight: 2, label: "LESS styles"}                     # [own]
+  spring_xml:       {path: '(^|/)(WEB-INF/(spring/)?[^/]*(config|context|servlet|beans)[^/]*\.xml|[^/]*-config\.xml|applicationContext[^/]*\.xml)$', category: technology, weight: 3, label: "Spring XML configuration"}  # [own]
+  spring_context:   {path: '(^|/)applicationContext-(?P<key>[^/]+)\.xml$', category: technology, weight: 3, label: "Spring application context"}  # [own] one key per context file: security, scheduler, email, ...
+  web_xml:          {path: '(^|/)WEB-INF/web\.xml$', category: build, weight: 3, label: "Servlet deployment descriptor web.xml"}  # [own]
+  boot_app:         {path: '(^|/)src/main/java/.*Application\.java$', category: technology, weight: 2, label: "Application main class"}  # [own][proxy]
+  service_classes:  {path: '(^|/)src/main/java/.*Service(Impl)?\.java$', category: structure, weight: 4, label: "classes named *Service"}  # [own][proxy]
+  repository_impls: {path: '(^|/)src/main/java/.*/(?P<key>jdbc|jpa|springdatajpa|hibernate|mybatis)/[^/]+\.java$', category: data, weight: 4, label: "data access implementation"}  # [own]
+  db_vendor:        {path: '(^|/)src/main/resources/db/(?P<key>[^/]+)/', category: data, weight: 3, label: "database scripts for a vendor"}  # [own]
+  schema_sql:       {path: '(^|/)schema[^/]*\.sql$', category: data, weight: 2, label: "SQL schema scripts"}     # [own]
+  flyway:           {path: '(^|/)db/migration/V[^/]*\.sql$', category: data, weight: 5, label: "Flyway migrations"}  # [own]
+  liquibase:        {path: '(^|/)(db/changelog|liquibase)/', category: data, weight: 5, label: "Liquibase changelogs"}  # [own]
+  migration_release: {path: '(^|/)(db/changelog|liquibase|src/main/resources/migration)/(?P<key>[^/]+)/', category: data, weight: 1, label: "schema migration set"}  # [own] one key per release folder; weight 1: routine per release, counts only next to other signals
+  config_profile:   {path: '(^|/)src/main/resources/application-(?P<key>[^/.]+)\.(properties|ya?ml)$', category: data, weight: 2, label: "configuration profile"}  # [own]
+  dockerfile:       {path: '(^|/)(?P<key>(\.devcontainer|src/main/docker)?)/?Dockerfile[^/]*$', category: operations, weight: 3, label: "Dockerfile"}  # [own]
+  compose:          {path: '(^|/)(docker-)?compose[^/]*\.ya?ml$', category: operations, weight: 2, label: "Compose file"}  # [own]
+  kubernetes:       {path: '(^|/)(k8s|kubernetes|helm|charts)/', category: operations, weight: 3, label: "Kubernetes manifests"}  # [own]
+  ci_workflow:      {path: '(^|/)(\.github/workflows/(?P<key>[^/]+)|\.travis\.yml|Jenkinsfile|\.gitlab-ci\.yml|azure-pipelines\.yml)$', category: operations, weight: 3, label: "CI pipeline"}  # [own] raised from 2: the first CI was cut by the cap on the PetClinic
+  devcontainer:     {path: '(^|/)(\.devcontainer/|\.gitpod\.yml$)', category: operations, weight: 1, label: "development container"}  # [own]
+  native_hints:     {path: '(^|/)(META-INF/native-image/|.*RuntimeHints.*\.java$)', category: operations, weight: 3, label: "native image hints"}  # [own]
+  adr:              {path: '(^|/)(doc|docs)/(adr|decisions?)/', category: structure, weight: 2, label: "architecture decision records"}  # [own]
+  java_package:     {path: '(^|/)src/main/java/(?P<key>.+)/[^/]+\.java$', category: structure, weight: 2, label: "Java package", collapse_nested: true}  # [own] only the topmost new or removed package is reported
+
+# 2. Content: lines that match a pattern, counted in added and removed diff lines of matching files.
+#    The running count gives presence (0 to more, more to 0) and jumps:
+#    a jump fires when |delta| >= max(jump.min_abs, jump.rel * max(before, after)).
+jump: {min_abs: 4, rel: 0.5}    # [own]
+# A rule with `track: any` also fires on every change below the jump threshold (one new column, one new catch
+# block). By default only in worktree mode, where every change counts; `history: true` lets it fire in history
+# mode too. Keep their weight low. [own]
+content:
+  schema_columns:        {files: '(^|/)(schema[^/]*\.sql|db/migration/[^/]*\.sql|db/changelog/.*)$', pattern: '^\s*(\w+\s+(VARCHAR|VARCHAR_IGNORECASE|CHAR|TEXT|INTEGER|INT|BIGINT|SMALLINT|DATE|TIMESTAMP|BOOLEAN|DECIMAL|NUMERIC)\b|ALTER\s+TABLE|CREATE\s+TABLE)', category: data, weight: 1.5, track: any, history: true, label: "schema columns and tables"}  # [own]
+  jpa_columns:           {files: '(^|/)src/main/java/.*\.java$', pattern: '^\s*@(Column|JoinColumn|OneToMany|ManyToOne|ManyToMany|OneToOne)\b', category: data, weight: 1, track: any, label: "JPA columns and associations"}  # [proxy]
+  catch_blocks:          {files: '(^|/)src/main/java/.*\.java$', pattern: '\bcatch\s*\(', category: quality, weight: 0.5, track: any, label: "catch blocks (error handling)"}  # [proxy]
+  stereotype_service:    {files: '\.java$', pattern: '^\s*@Service\b', category: structure, weight: 4, label: "@Service"}                   # [proxy]
+  stereotype_repository: {files: '\.java$', pattern: '^\s*@Repository\b', category: structure, weight: 3, label: "@Repository"}             # [proxy]
+  spring_data_repo:      {files: '\.java$', pattern: '\b(extends|,)\s*(Jpa|Crud|PagingAndSorting|Mongo|Reactive\w*)?Repository<', category: data, weight: 4, label: "Spring Data repository interfaces"}  # [proxy]
+  stereotype_controller: {files: '\.java$', pattern: '^\s*@(Rest)?Controller\b', category: structure, weight: 2, label: "@Controller / @RestController"}  # [proxy]
+  rest_controller:       {files: '\.java$', pattern: '^\s*@RestController\b', category: technology, weight: 3, label: "@RestController"}     # [proxy]
+  transactional:         {files: '\.java$', pattern: '^\s*@Transactional\b', category: quality, weight: 3, label: "@Transactional"}         # [proxy]
+  cacheable:             {files: '\.(java|xml)$', pattern: '@Cacheable\b|<cache:annotation-driven|@EnableCaching\b', category: quality, weight: 4, label: "caching annotations"}  # [proxy]
+  async:                 {files: '\.java$', pattern: '^\s*@(Async|EnableAsync)\b', category: quality, weight: 4, label: "@Async"}           # [proxy]
+  scheduled:             {files: '\.java$', pattern: '^\s*@(Scheduled|EnableScheduling)\b', category: quality, weight: 4, label: "@Scheduled"}  # [proxy]
+  events:                {files: '\.java$', pattern: '^\s*@(EventListener|TransactionalEventListener)\b|ApplicationEventPublisher\b', category: structure, weight: 4, label: "application events"}  # [proxy]
+  profiles:              {files: '\.(java|xml)$', pattern: '@Profile\b|<beans[^>]*\sprofile=|\bspring\.profiles\.active\b', category: technology, weight: 3, label: "bean profiles"}  # [proxy]
+  java_config:           {files: '\.java$', pattern: '^\s*@Configuration\b', category: technology, weight: 2, label: "Java configuration classes"}  # [proxy]
+  jpa_entities:          {files: '\.(java|xml)$', pattern: '^\s*@Entity\b|<entity\s', category: data, weight: 3, label: "JPA entities"}     # [proxy]
+  jdbc_template:         {files: '\.java$', pattern: '\b(Named)?(Parameter)?JdbcTemplate\b|\bJdbcClient\b|\bSimpleJdbcInsert\b', category: data, weight: 4, label: "JDBC templates"}  # [proxy]
+  entity_manager:        {files: '\.java$', pattern: '\bEntityManager\b', category: data, weight: 3, label: "JPA EntityManager"}         # [proxy]
+  bean_validation:       {files: '\.java$', pattern: '^\s*@(Valid|NotEmpty|NotBlank|NotNull|Size|Digits|Pattern|Email)\b', category: quality, weight: 2, label: "Bean Validation annotations"}  # [proxy]
+  field_injection:       {files: '(^|/)src/main/java/.*\.java$', pattern: '^\s*@(Autowired|Inject)\b', category: structure, weight: 3, label: "@Autowired / @Inject (field or setter injection)"}  # [proxy] weight raised from 2: the move to constructor injection was cut by the cap on the PetClinic; constructor injection shows as this count falling
+  security:              {files: '\.java$', pattern: '@EnableWebSecurity\b|SecurityFilterChain\b|@PreAuthorize\b', category: quality, weight: 4, label: "Spring Security configuration"}  # [proxy]
+  mail:                  {files: '\.java$', pattern: '\b(JavaMailSender|MailSender|SimpleMailMessage|MimeMessage)\b', category: technology, weight: 4, label: "mail sending"}  # [proxy]
+  error_handling:        {files: '\.java$', pattern: '^\s*@(ControllerAdvice|RestControllerAdvice|ExceptionHandler)\b', category: quality, weight: 2, label: "exception handlers (@ExceptionHandler, @ControllerAdvice)"}  # [proxy]
+  test_slices:           {files: '(^|/)src/test/.*\.java$', pattern: '^\s*@(DataJpaTest|WebMvcTest|SpringBootTest|JdbcTest|RestClientTest)\b', category: quality, weight: 3, label: "Spring Boot test slices"}  # [proxy]
+  testcontainers:        {files: '(^|/)src/test/.*\.java$', pattern: '@Testcontainers\b|@Container\b|@ServiceConnection\b', category: quality, weight: 3, label: "Testcontainers"}  # [proxy]
+  webjars:               {files: '\.(html|jsp|tag|xml)$', pattern: '/webjars/', category: technology, weight: 2, label: "WebJars references"}  # [proxy]
+  bootstrap_css:         {files: '\.(html|jsp|tag|scss|less|css)$', pattern: '(?i)bootstrap', category: technology, weight: 2, label: "Bootstrap references"}  # [proxy]
+
+# 3. Dependencies: parsed from pom.xml (dependencies, plugins, parent), build.gradle(.kts) and package.json.
+#    Signals: added, removed, major version changed. Version bumps within one major are not signals,
+#    only counted. The first matching rule gives category and weight.
+dependencies:
+  default: {category: technology, weight: 2}     # [own]
+  rules:                                         # [own] all of them
+    - {match: 'spring-boot-starter-parent|org\.springframework\.boot:spring-boot($|-dependencies|-gradle-plugin|-maven-plugin)|^plugin:org\.springframework\.boot$', category: technology, weight: 6}
+    - {match: 'spring-boot-starter-(web|webflux|thymeleaf|data-jpa|jdbc|cache|mail|security|validation|actuator|amqp|kafka)', category: technology, weight: 5}
+    - {match: 'thymeleaf|jsp|jstl|tiles|dandelion|freemarker|velocity|webjars|bootstrap|jquery', category: technology, weight: 3}
+    - {match: 'hibernate|jpa|persistence|spring-data|mybatis|jooq|jdbc|hsqldb|h2database|mysql|postgresql|mariadb|oracle|flyway|liquibase|ehcache|caffeine|cache|hikari|tomcat-jdbc|commons-dbcp', category: data, weight: 4}
+    - {match: 'junit|testng|mockito|assertj|hamcrest|testcontainers|selenium|htmlunit|spring-test|spring-boot-starter-test|jmeter|gatling', category: quality, weight: 2}
+    - {match: 'native|graalvm|jib|docker|spring-boot-maven-plugin.*build-image|cyclonedx|git-commit-id', category: operations, weight: 3}
+    - {match: '^plugin:|maven-.*-plugin|gradle-plugin', category: build, weight: 1}
+    - {match: 'aspectj|aop|validation|validator|security|actuator|micrometer', category: quality, weight: 3}
+  major_change_weight_factor: 1.0                # [own] a major version change weighs like an addition
+  # A move from a pre-release (milestone, RC, snapshot) to the final release of the same major is a signal of
+  # its own: the team committed to the new major. Lower weight, it confirms an earlier major change.
+  prerelease: '(?i)([.-](M|RC|CR)\d*|SNAPSHOT|BUILD|alpha|beta|preview)'   # [own]
+  release_weight_factor: 0.5                     # [own]
+
+# 4. Configuration: keys in application*.properties / *.yml, compared by prefix.
+config:
+  files: '(^|/)src/main/resources/(.*/)?(application|datainfo|config|settings)[^/]*\.(properties|ya?ml)$'   # [own] datainfo: OpenClinica
+  prefix_depth: 2                                # [own] spring.mail.host -> spring.mail
+  max_signals_per_commit: 6                      # [own] more prefix changes in one commit become one "reorganised" signal
+  reorganised_weight: 2                          # [own]
+  default: {category: technology, weight: 1}     # [own]
+  rules:                                         # [own]
+    - {match: '^spring\.(datasource|jpa|sql|flyway|liquibase|h2)', category: data, weight: 3}
+    - {match: '^spring\.(mail|cache|profiles|security|task|messages|thymeleaf|mvc|web)', category: technology, weight: 3}
+    - {match: '^(management|server)', category: operations, weight: 2}
+    - {match: '^logging', category: operations, weight: 1}
+
+candidates:
+  max_to_model: 150              # [own] cap on candidates sent to the model, largest weight first
+  min_weight: 2                  # [own] candidates below this weight are noise (e.g. one wrapper file)
+  excerpt_lines: 60              # [own] diff lines per candidate shown to the model
+  batch_size: 25                 # [own] candidates per batch file
+
+# ADR readiness: can an ADR be written from the repository alone? Computed by validate.py, never judged.
+readiness:
+  fields: [context, decision, rationale, alternatives, consequences]
+  # A field's status comes from the model, but only with evidence: a field without a valid quote is "missing",
+  # whatever the model wrote. "decision" may also be backed by diff signals (signal ids from step 1).
+  verdicts:                      # [own] checked in this order, the first that matches wins
+    adr-ready:           {all_found: [context, decision, rationale, alternatives, consequences]}
+    needs-input:         {found: [decision]}
+    not-reconstructable: {}      # everything else: the decision itself is not clear from the repository
+  upgrades_are_decisions: false  # [own] evidence of only version changes (an upgrade or its back-out) is relevance no
+  subject_only_max: partial      # [own] a quote of the commit subject alone makes context, rationale, alternatives
+                                 # or consequences at most partial: the subject names the change, not its reasons
+  reason_markers: '(?i)\b(because|as|since|so that|so|in order to|to (avoid|allow|enable|prevent|support|fix|reduce|improve)|due to|otherwise|instead of)\b'   # [proxy] a subject with one of these words gives a reason and may count as found
+  pointer_pattern: '(?<![\w/])(?:#|GH-|gh-)(\d{1,6})\b'   # issue / pull request numbers in messages: pointers only
+
+# Repository level in the assessment, from the share of assessed decisions (relevance yes or maybe)
+# whose rationale field is found or partial. [own] all thresholds.
+assessment:
+  levels:
+    - {name: "intent documented", min_rationale_share: 0.6}
+    - {name: "intent patchy",     min_rationale_share: 0.25}
+    - {name: "intent lost",       min_rationale_share: 0.0}
+  findings_min: 3
+  findings_max: 5
+  # Traffic light per ADR field over the assessed decisions: score = (found + 0.5 * partial) / assessed.
+  # The first light whose min_score the score reaches wins. [own] all thresholds.
+  # Impact for the overview table, derived from the model's relevance and reversibility (so: interpretation).
+  # The first rule that matches wins. [own]
+  impact:
+    - {level: high,   relevance: ["yes"],       reversibility: [expensive]}
+    - {level: medium, relevance: ["yes"],       reversibility: [cheap]}
+    - {level: medium, relevance: ["maybe"],    reversibility: [expensive]}
+    - {level: low,    relevance: ["maybe", "no"],  reversibility: [cheap, expensive]}
+  field_lights:
+    - {light: green,  label: "held",        min_score: 0.6}
+    - {light: yellow, label: "partly held", min_score: 0.25}
+    - {light: red,    label: "not held",    min_score: 0.0}
